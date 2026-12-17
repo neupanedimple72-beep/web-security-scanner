@@ -67,6 +67,20 @@ def test_unsafe_inline_csp_is_flagged():
     assert severity_of(findings, "csp") == "low"
 
 
+@pytest.mark.parametrize("csp, flagged", [
+    # found by scanning github.com: unsafe-inline only for CSS is fine
+    ("default-src 'none'; script-src github.githubassets.com; style-src 'unsafe-inline'", False),
+    ("default-src 'self' 'unsafe-inline'", True),           # no script-src, so default-src applies
+    ("script-src 'self' 'unsafe-eval'", True),
+    ("script-src 'self' 'unsafe-inline' 'nonce-abc123'", False),  # nonce wins
+    ("script-src 'self' 'unsafe-inline' 'sha256-xyz='", False),   # so does a hash
+    ("img-src *", False),                                   # no script rules at all
+])
+def test_csp_only_judges_script_rules(csp, flagged):
+    findings = run_checks(make_result({"Content-Security-Policy": csp}))
+    assert (severity_of(findings, "csp") == "low") == flagged
+
+
 def test_x_frame_options_counts_as_clickjacking_protection():
     findings = run_checks(make_result({"X-Frame-Options": "DENY"}))
     assert severity_of(findings, "framing") == "pass"

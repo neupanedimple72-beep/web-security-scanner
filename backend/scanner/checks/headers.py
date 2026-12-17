@@ -64,17 +64,47 @@ def _check_csp(value):
             "and then allow the extra sources your site really needs.",
         )
 
-    if "'unsafe-inline'" in value or "'unsafe-eval'" in value:
+    if _allows_unsafe_scripts(value):
         return Finding(
             "csp", "headers", "Content-Security-Policy allows unsafe scripts", "low",
-            "The policy includes 'unsafe-inline' or 'unsafe-eval', which lets "
-            "injected scripts run and removes most of CSP's protection.",
+            "The script rules include 'unsafe-inline' or 'unsafe-eval', which "
+            "lets injected scripts run and removes most of CSP's protection.",
             "Move inline scripts into separate files, or use nonces or hashes "
             "instead of 'unsafe-inline'.",
         )
 
     return passed("csp", "headers", "Content-Security-Policy is set",
                   "The browser is told which sources of scripts to trust.")
+
+
+def parse_csp(value):
+    """Turn "default-src 'self'; img-src *" into {"default-src": ["'self'"], ...}."""
+    directives = {}
+    for part in value.split(";"):
+        tokens = part.split()
+        if tokens:
+            # if a directive appears twice, browsers use the first one
+            directives.setdefault(tokens[0].lower(), [t.lower() for t in tokens[1:]])
+    return directives
+
+
+def _allows_unsafe_scripts(value):
+    directives = parse_csp(value)
+    # only the script rules matter here; 'unsafe-inline' in style-src
+    # (CSS) is far less dangerous. Without script-src, default-src applies.
+    sources = directives.get("script-src", directives.get("default-src"))
+    if sources is None:
+        return False
+
+    if "'unsafe-eval'" in sources:
+        return True
+
+    # browsers ignore 'unsafe-inline' when a nonce or hash is also given,
+    # sites add it only as a fallback for very old browsers
+    has_nonce_or_hash = any(
+        s.startswith(("'nonce-", "'sha256-", "'sha384-", "'sha512-")) for s in sources
+    )
+    return "'unsafe-inline'" in sources and not has_nonce_or_hash
 
 
 def _check_framing(headers):
