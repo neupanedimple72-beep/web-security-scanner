@@ -5,7 +5,7 @@ Scoring is loosely based on Mozilla's HTTP Observatory: start at 100
 and take points off for each problem, more for serious ones.
 """
 
-from .checks import ALL_CHECKS, lower_keys
+from .checks import ALL_CHECKS, NETWORK_CHECKS, lower_keys
 from .fetcher import fetch
 from .findings import PENALTIES
 
@@ -37,6 +37,8 @@ def run_checks(result):
 def scan(raw_url):
     result = fetch(raw_url)
     findings = run_checks(result)
+    for check in NETWORK_CHECKS:
+        findings.extend(check(result))
     score = calculate_score(findings)
 
     return {
